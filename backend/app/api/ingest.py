@@ -1,12 +1,10 @@
-import json
-
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.api.deps import ProjectAuthContext, get_project_by_api_key
 from app.config import settings
 from app.redis_client import get_redis
 from app.schemas.ingest import IngestAcceptedResponse, IngestBatchRequest
-from app.services.rate_limiter import check_rate_limit
+from app.services.ingestion import ingest_to_stream
 
 router = APIRouter(prefix="/api/v1", tags=["ingestion"])
 
@@ -43,14 +41,11 @@ async def ingest_events(
     project: ProjectAuthContext = Depends(get_project_by_api_key),
 ) -> IngestAcceptedResponse:
     redis = get_redis()
-    batch_size = len(payload.events)
-
-    rate_result = await check_rate_limit(
+    rate_result, stream_ids = await ingest_to_stream(
         redis=redis,
-        project_id=str(project.project_id),
-        limit=project.rate_limit_rpm,
-        batch_size=batch_size,
-        window_ms=settings.RATE_LIMIT_WINDOW_MS,
+        project_id=project.project_id,
+        rate_limit_rpm=project.rate_limit_rpm,
+        events=payload.events,
     )
 
     if not rate_result.allowed:
@@ -67,25 +62,13 @@ async def ingest_events(
             },
         )
 
-    project_id_str = str(project.project_id)
-    async with redis.pipeline(transaction=False) as pipe:
-        for event in payload.events:
-            event_json = json.dumps(event.model_dump(mode="json"))
-            pipe.xadd(
-                settings.STREAM_NAME,
-                {"project_id": project_id_str, "payload": event_json},
-                maxlen=settings.STREAM_MAXLEN,
-                approximate=True,
-            )
-        stream_ids = await pipe.execute()
-
     response.headers["X-RateLimit-Limit"] = str(rate_result.limit)
     response.headers["X-RateLimit-Remaining"] = str(rate_result.remaining)
 
     return IngestAcceptedResponse(
         status="accepted",
         accepted=len(stream_ids),
-        stream_ids=[str(sid) for sid in stream_ids],
+        stream_ids=stream_ids,
         rate_limit_limit=rate_result.limit,
         rate_limit_remaining=rate_result.remaining,
     )

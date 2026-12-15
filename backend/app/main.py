@@ -6,6 +6,7 @@ from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.analytics import router as analytics_router
 from app.api.auth import router as auth_router
 from app.api.ingest import router as ingest_router
 from app.api.projects import router as projects_router
@@ -54,6 +55,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(projects_router)
 app.include_router(ingest_router)
+app.include_router(analytics_router)
 
 
 @app.get("/", tags=["system"])

@@ -44,8 +44,8 @@ class TelemetryEvent(Base):
     search_vector: Mapped[str | None] = mapped_column(
         TSVECTOR,
         Computed(
-            "setweight(to_tsvector('english', coalesce(error_type, '')), 'A') || "
-            "setweight(to_tsvector('english', coalesce(endpoint, '') || ' ' || coalesce(service_name, '')), 'B') || "
+            "setweight(to_tsvector('english', translate(coalesce(error_type, ''), '/_.-', '    ')), 'A') || "
+            "setweight(to_tsvector('english', translate(coalesce(endpoint, '') || ' ' || coalesce(service_name, ''), '/_.-', '    ')), 'B') || "
             "setweight(to_tsvector('english', coalesce(message, '')), 'C')",
             persisted=True,
         ),
