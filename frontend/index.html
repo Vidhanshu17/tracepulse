@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TracePulse — Real-Time API Observability & Incident Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="./css/custom.css" />
+</head>
+<body class="min-h-screen antialiased selection:bg-indigo-500/30">
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+  <!-- Auth Overlay -->
+  <div id="authOverlay" class="fixed inset-0 z-40 flex items-center justify-center bg-[#090d16]/95 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900/90 border border-slate-800 shadow-2xl p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white font-mono-code text-lg shadow-lg shadow-indigo-600/30">TP</div>
+        <div>
+          <h1 class="text-xl font-bold text-white tracking-tight">TracePulse</h1>
+          <p class="text-xs text-slate-400">Real-Time Observability, GIN Log Search & Incidents</p>
+        </div>
+      </div>
+
+      <button id="demoLoginBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition shadow-lg shadow-emerald-600/20 mb-5 cursor-pointer">
+        One-Click Demo Workspace (No Signup)
+      </button>
+
+      <div class="relative flex items-center mb-5">
+        <div class="flex-grow border-t border-slate-800"></div>
+        <span class="mx-3 text-xs text-slate-500 uppercase">or sign in</span>
+        <div class="flex-grow border-t border-slate-800"></div>
+      </div>
+
+      <div class="flex gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800 mb-4">
+        <button id="authTabLogin" type="button" class="flex-1 py-2 text-sm font-medium rounded-md">Sign In</button>
+        <button id="authTabRegister" type="button" class="flex-1 py-2 text-sm font-medium rounded-md">Register</button>
+      </div>
+
+      <div id="authError" class="hidden mb-4 p-3 rounded-lg bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs"></div>
+
+      <form id="authForm" class="space-y-3.5">
+        <div id="fullNameGroup" class="hidden">
+          <label class="block text-xs text-slate-400 mb-1">Full Name</label>
+          <input id="authFullName" type="text" placeholder="Jane Doe" class="w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Email</label>
+          <input id="authEmail" type="email" required placeholder="admin@tracepulse.dev" class="w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Password</label>
+          <input id="authPassword" type="password" required minlength="8" placeholder="••••••••" class="w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <button id="authSubmitBtn" type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition cursor-pointer">
+          Sign In
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- New Project Modal -->
+  <div id="newProjectModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-semibold text-white">Create Monitored Project</h3>
+        <button id="closeNewProjectBtn" class="text-slate-400 hover:text-white text-lg">&times;</button>
+      </div>
+      <form id="newProjectForm" class="space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Project Name</label>
+          <input id="newProjectName" type="text" required minlength="2" placeholder="Billing Service API" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Rate Limit (events / minute)</label>
+          <input id="newProjectRpm" type="number" required min="10" max="100000" value="300" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white font-mono-code focus:outline-none focus:border-indigo-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Create Project</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col">
+    <!-- Top Bar -->
+    <header class="sticky top-0 z-30 bg-[#0b1120]/90 backdrop-blur border-b border-slate-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white font-mono-code text-sm shrink-0">TP</div>
+          <span class="font-bold text-white tracking-tight hidden sm:inline">TracePulse</span>
+          <span class="text-slate-700 hidden sm:inline">/</span>
+          <select id="projectSelect" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 max-w-[220px]"></select>
+          <button id="openNewProjectBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 whitespace-nowrap">+ New</button>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div id="wsPill" class="flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700">
+            <span id="wsDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span id="wsLabel">WS Offline</span>
+          </div>
+          <span id="userEmailBadge" class="text-xs text-slate-400 hidden md:inline"></span>
+          <button id="logoutBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Sign Out</button>
+        </div>
+      </div>
+
+      <!-- Tab Navigation -->
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/60">
+        <nav class="flex items-center gap-1.5">
+          <button data-tab-btn="overview" class="px-4 py-2 text-sm font-medium rounded-lg bg-indigo-600/20 text-indigo-300 border border-indigo-500/40">Overview</button>
+          <button data-tab-btn="logs" class="px-4 py-2 text-sm font-medium rounded-lg text-slate-400 hover:text-slate-100">Log Explorer</button>
+          <button data-tab-btn="incidents" class="px-4 py-2 text-sm font-medium rounded-lg text-slate-400 hover:text-slate-100">Incidents</button>
+          <button data-tab-btn="alerts" class="px-4 py-2 text-sm font-medium rounded-lg text-slate-400 hover:text-slate-100">Alerts &amp; Integration</button>
+        </nav>
+
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-400">Window:</span>
+          <select id="windowSelect" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono-code text-slate-200">
+            <option value="5m">5m</option>
+            <option value="15m" selected>15m</option>
+            <option value="1h">1h</option>
+            <option value="6h">6h</option>
+            <option value="24h">24h</option>
+          </select>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-6">
+      <div id="noProjectBanner" class="hidden p-8 rounded-xl bg-slate-900 border border-slate-800 text-center text-slate-400 text-sm">
+        Create your first project using <strong class="text-white">+ New</strong> to start ingesting telemetry.
+      </div>
+
+      <!-- TAB 1: OVERVIEW -->
+      <section id="tab-overview" class="space-y-6">
+        <!-- Simulator Bar -->
+        <div class="p-4 rounded-xl bg-slate-900/80 border border-indigo-500/30 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-sm font-semibold text-white">Live Traffic &amp; Chaos Simulator</div>
+            <div class="text-xs text-slate-400">Fires real batches through Lua rate limiting, Redis Streams, async worker, and WebSockets.</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button data-sim-mode="normal" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 cursor-pointer disabled:opacity-50">
+              Send Normal Traffic (25)
+            </button>
+            <button data-sim-mode="outage" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 cursor-pointer disabled:opacity-50">
+              Trigger Outage Burst (25)
+            </button>
+            <button data-sim-mode="rate_limit" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/40 cursor-pointer disabled:opacity-50">
+              Stress Lua Rate Limiter (429)
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 KPI Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+            <div class="text-xs text-slate-400 uppercase tracking-wider mb-1">Throughput (RPM)</div>
+            <div id="kpiRpm" class="text-2xl font-bold text-white font-mono-code">0.0</div>
+            <div id="kpiTotalReqs" class="text-xs text-slate-500 mt-1">0 reqs</div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+            <div class="text-xs text-slate-400 uppercase tracking-wider mb-1">5xx Error Rate</div>
+            <div id="kpiErrRate" class="text-2xl font-bold text-emerald-400 font-mono-code">0.00%</div>
+            <div id="kpiErrCount" class="text-xs text-slate-500 mt-1">0 5xx responses</div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+            <div class="text-xs text-slate-400 uppercase tracking-wider mb-1">p95 Latency</div>
+            <div id="kpiP95" class="text-2xl font-bold text-amber-300 font-mono-code">0 ms</div>
+            <div id="kpiP50P99" class="text-xs text-slate-500 mt-1">p50 0ms · p99 0ms</div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+            <div class="text-xs text-slate-400 uppercase tracking-wider mb-1">Open Incidents</div>
+            <div id="kpiOpenIncidents" class="text-2xl font-bold text-slate-100 font-mono-code">0</div>
+            <div class="text-xs text-slate-500 mt-1">Deduplicated by fingerprint</div>
+          </div>
+        </div>
+
+        <!-- Live Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-semibold text-white">Latency Percentiles (p50 / p95 / p99)</h3>
+              <span class="text-[11px] font-mono-code text-slate-400">PostgreSQL percentile_cont + WSS</span>
+            </div>
+            <div class="h-64"><canvas id="latencyChart"></canvas></div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-semibold text-white">Request Volume &amp; 5xx Errors</h3>
+              <span class="text-[11px] font-mono-code text-slate-400">Live Stream</span>
+            </div>
+            <div class="h-64"><canvas id="throughputChart"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Slowest Endpoints + Live Stream -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+            <h3 class="text-sm font-semibold text-white mb-3">Top 5 Slowest Endpoints</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left">
+                <thead>
+                  <tr class="text-[11px] uppercase text-slate-400 border-b border-slate-800">
+                    <th class="pb-2 pr-3">Endpoint</th>
+                    <th class="pb-2 px-2">Service</th>
+                    <th class="pb-2 px-2 text-right">Reqs</th>
+                    <th class="pb-2 px-2 text-right">5xx</th>
+                    <th class="pb-2 pl-2 text-right">p95</th>
+                  </tr>
+                </thead>
+                <tbody id="slowestEndpointsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-semibold text-white">Live Telemetry Stream</h3>
+              <span class="text-[11px] text-emerald-400 font-mono-code">Redis Pub/Sub Push</span>
+            </div>
+            <div id="liveEventFeed" class="space-y-1.5 max-h-72 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: LOG EXPLORER -->
+      <section id="tab-logs" class="hidden space-y-4">
+        <form id="logSearchForm" class="p-4 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-wrap items-center gap-2.5">
+          <input id="logSearchInput" type="text" placeholder="Full-text search (e.g. checkout, timeout, database)..." class="flex-1 min-w-[220px] px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+          <select id="logLevelFilter" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200">
+            <option value="">All Levels</option>
+            <option value="INFO">INFO</option>
+            <option value="WARN">WARN</option>
+            <option value="ERROR">ERROR</option>
+            <option value="CRITICAL">CRITICAL</option>
+          </select>
+          <select id="logStatusFilter" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200">
+            <option value="">All Status</option>
+            <option value="2xx">2xx</option>
+            <option value="4xx">4xx</option>
+            <option value="5xx">5xx</option>
+          </select>
+          <select id="logServiceFilter" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200">
+            <option value="">All Services</option>
+          </select>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer">Search</button>
+        </form>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span id="logQueryBadge" class="px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 font-mono-code">Ready</span>
+          <div id="incidentFilterChip" class="hidden flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-300">
+            <span>Filtered by Incident</span>
+            <button id="clearIncidentFilterBtn" class="underline hover:text-white">Clear</button>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-slate-900/70 border border-slate-800 overflow-x-auto">
+          <table class="w-full text-left">
+            <thead>
+              <tr class="text-[11px] uppercase text-slate-400 border-b border-slate-800 bg-slate-950/50">
+                <th class="py-3 pl-3 pr-2">Timestamp</th>
+                <th class="py-3 px-2">Level</th>
+                <th class="py-3 px-2">Status</th>
+                <th class="py-3 px-2">Endpoint</th>
+                <th class="py-3 px-2">Message (Click row to expand)</th>
+                <th class="py-3 pl-2 pr-3 text-right">Latency</th>
+              </tr>
+            </thead>
+            <tbody id="logsTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="flex justify-center">
+          <button id="loadMoreLogsBtn" class="hidden px-5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200">
+            Load More (Keyset Cursor)
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 3: INCIDENTS -->
+      <section id="tab-incidents" class="hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-1.5">
+            <button data-inc-status="all" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white">All</button>
+            <button data-inc-status="open" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Open</button>
+            <button data-inc-status="resolved" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Resolved</button>
+            <button data-inc-status="ignored" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Ignored</button>
+          </div>
+          <select id="incidentSortSelect" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200">
+            <option value="last_seen">Sort: Last Seen</option>
+            <option value="occurrences">Sort: Most Occurrences</option>
+          </select>
+        </div>
+        <div id="incidentsList" class="space-y-3"></div>
+      </section>
+
+      <!-- TAB 4: ALERTS & INTEGRATION -->
+      <section id="tab-alerts" class="hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Alert Rules -->
+          <div class="p-5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-4">
+            <h3 class="text-sm font-semibold text-white">Create Cooldown-Guarded Alert Rule</h3>
+            <form id="alertRuleForm" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Rule Name</label>
+                  <input id="alertName" type="text" required placeholder="High 5xx Spike" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Metric</label>
+                  <select id="alertMetric" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
+                    <option value="error_count">5xx Error Count</option>
+                    <option value="error_rate_pct">5xx Error Rate (%)</option>
+                    <option value="p95_latency_ms">p95 Latency (ms)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Threshold</label>
+                  <input id="alertThreshold" type="number" step="any" required value="5" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono-code" />
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Window (s)</label>
+                  <input id="alertWindow" type="number" required value="120" min="10" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono-code" />
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Cooldown (s)</label>
+                  <input id="alertCooldown" type="number" required value="300" min="10" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono-code" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Webhook URL (HMAC-SHA256 signed)</label>
+                <input id="alertWebhookUrl" type="url" required placeholder="https://webhook.site/your-uuid" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono-code" />
+              </div>
+              <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer">Save Alert Rule</button>
+            </form>
+
+            <div id="revealedSecretBanner" class="hidden p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/40 text-xs space-y-1.5">
+              <div class="text-emerald-300 font-semibold">One-Time HMAC Signing Secret (Save Now):</div>
+              <div class="flex items-center justify-between gap-2">
+                <code id="revealedSecretValue" class="font-mono-code text-emerald-100 break-all"></code>
+                <button id="copyRevealedSecretBtn" class="px-2.5 py-1 rounded bg-emerald-600 text-white text-xs shrink-0">Copy</button>
+              </div>
+            </div>
+
+            <div class="pt-2">
+              <h4 class="text-xs uppercase tracking-wider text-slate-400 mb-2">Active Rules</h4>
+              <div id="alertRulesList" class="space-y-2"></div>
+            </div>
+          </div>
+
+          <!-- API Key & SDK Integration -->
+          <div class="p-5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold text-white">Ingestion API Key &amp; Snippets</h3>
+              <button id="rotateKeyBtn" class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold cursor-pointer">Rotate API Key</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div class="p-3 rounded-lg bg-slate-950 border border-slate-800">
+                <div class="text-slate-400">Key Prefix (SHA-256 stored)</div>
+                <div id="settingsKeyPrefix" class="font-mono-code text-slate-100 mt-1">-</div>
+              </div>
+              <div class="p-3 rounded-lg bg-slate-950 border border-slate-800">
+                <div class="text-slate-400">Redis Lua Sliding Quota</div>
+                <div id="settingsRateLimit" class="font-mono-code text-slate-100 mt-1">-</div>
+              </div>
+            </div>
+
+            <div id="revealedKeyBanner" class="hidden p-3 rounded-lg bg-amber-500/10 border border-amber-500/40 text-xs space-y-1.5">
+              <div class="text-amber-300 font-semibold">New One-Time API Key (Shown Once):</div>
+              <div class="flex items-center justify-between gap-2">
+                <code id="revealedKeyValue" class="font-mono-code text-amber-100 break-all"></code>
+                <button id="copyRevealedKeyBtn" class="px-2.5 py-1 rounded bg-amber-600 text-white text-xs shrink-0">Copy</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-medium text-slate-300">Python (httpx)</span>
+                <button id="copyPythonBtn" class="text-xs text-indigo-400 hover:text-indigo-300">Copy</button>
+              </div>
+              <pre id="pythonSnippet" class="p-3 rounded-lg bg-slate-950 border border-slate-800 font-mono-code text-[11px] text-slate-300 overflow-x-auto"></pre>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-medium text-slate-300">cURL</span>
+                <button id="copyCurlBtn" class="text-xs text-indigo-400 hover:text-indigo-300">Copy</button>
+              </div>
+              <pre id="curlSnippet" class="p-3 rounded-lg bg-slate-950 border border-slate-800 font-mono-code text-[11px] text-slate-300 overflow-x-auto"></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alert Delivery Audit Log -->
+        <div class="p-5 rounded-xl bg-slate-900/70 border border-slate-800">
+          <h3 class="text-sm font-semibold text-white mb-3">Webhook Delivery Audit Log</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="text-[11px] uppercase text-slate-400 border-b border-slate-800">
+                  <th class="pb-2 pr-3">Delivered At</th>
+                  <th class="pb-2 px-2">Rule</th>
+                  <th class="pb-2 px-2">Triggered Value</th>
+                  <th class="pb-2 px-2">HTTP Status</th>
+                  <th class="pb-2 pl-2">Result</th>
+                </tr>
+              </thead>
+              <tbody id="deliveriesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

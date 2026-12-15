@@ -2,7 +2,7 @@ import asyncio
 import contextlib
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
@@ -154,7 +154,7 @@ async def project_telemetry_ws(
                 {
                     "type": "connected",
                     "project_id": project_id_str,
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "timestamp": datetime.now(UTC).isoformat(),
                 }
             )
         )
@@ -166,7 +166,7 @@ async def project_telemetry_ws(
                     json.dumps(
                         {
                             "type": "pong",
-                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                            "timestamp": datetime.now(UTC).isoformat(),
                         }
                     )
                 )

@@ -6,7 +6,7 @@ import signal
 import socket
 import time
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -40,12 +40,12 @@ def _consumer_name() -> str:
 
 def _parse_timestamp(raw_ts: str | None) -> datetime:
     if not raw_ts:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
     try:
         dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
-        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
     except ValueError:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
 
 def _percentile(sorted_vals: list[float], pct: float) -> float:
@@ -99,7 +99,7 @@ async def on_batch_flushed(
     for row in event_rows:
         rows_by_project[row["project_id"]].append(row)
 
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
 
     for project_id, rows in rows_by_project.items():
         latencies = sorted(float(r["latency_ms"]) for r in rows)

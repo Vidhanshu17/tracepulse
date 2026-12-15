@@ -3,7 +3,7 @@ import json
 import random
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -54,7 +54,7 @@ def _decode_cursor(cursor: str) -> tuple[datetime, int]:
         data = json.loads(decoded)
         ts = datetime.fromisoformat(data["ts"])
         if ts.tzinfo is None:
-            ts = ts.replace(tzinfo=timezone.utc)
+            ts = ts.replace(tzinfo=UTC)
         event_id = int(data["id"])
         return ts, event_id
     except Exception as exc:
@@ -71,7 +71,7 @@ async def get_project_metrics(
     db: AsyncSession = Depends(get_db),
 ) -> MetricsResponse:
     minutes, bucket_sec = WINDOW_CONFIG[window]
-    since = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+    since = datetime.now(UTC) - timedelta(minutes=minutes)
 
     summary_sql = text("""
         SELECT
@@ -432,7 +432,7 @@ def _build_simulated_events(mode: str, count: int) -> list[TelemetryEventIn]:
     ]
 
     events: list[TelemetryEventIn] = []
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     if mode == "outage":
         for i in range(count):

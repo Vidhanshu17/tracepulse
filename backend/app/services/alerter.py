@@ -4,7 +4,7 @@ import hmac
 import json
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -88,7 +88,7 @@ async def evaluate_project_alerts(redis: Redis, project_id: UUID) -> int:
 
         # Query PostgreSQL once per unique lookback window
         stats_by_window: dict[int, dict[str, float | int]] = {}
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         metric_sql = text("""
             SELECT
                 COUNT(*)::BIGINT AS total_requests,
@@ -148,7 +148,7 @@ async def evaluate_project_alerts(redis: Redis, project_id: UUID) -> int:
                 )
                 continue
 
-            triggered_at = datetime.now(timezone.utc)
+            triggered_at = datetime.now(UTC)
             webhook_payload = {
                 "event": "alert.triggered",
                 "rule_id": str(rule.id),

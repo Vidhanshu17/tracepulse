@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -46,11 +46,11 @@ class TelemetryEventIn(BaseModel):
                 self.level = "INFO"
 
         if self.timestamp is None:
-            self.timestamp = datetime.now(timezone.utc)
+            self.timestamp = datetime.now(UTC)
         elif self.timestamp.tzinfo is None:
-            self.timestamp = self.timestamp.replace(tzinfo=timezone.utc)
+            self.timestamp = self.timestamp.replace(tzinfo=UTC)
         else:
-            self.timestamp = self.timestamp.astimezone(timezone.utc)
+            self.timestamp = self.timestamp.astimezone(UTC)
 
         return self
 
