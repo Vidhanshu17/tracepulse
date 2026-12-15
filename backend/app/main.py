@@ -6,10 +6,13 @@ from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.alerts import router as alerts_router
 from app.api.analytics import router as analytics_router
 from app.api.auth import router as auth_router
 from app.api.ingest import router as ingest_router
 from app.api.projects import router as projects_router
+from app.api.ws import router as ws_router
+from app.api.ws import ws_manager
 from app.config import settings
 from app.database import check_db_health, engine
 from app.redis_client import check_redis_health, close_redis, init_redis
@@ -28,6 +31,7 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        await ws_manager.shutdown()
         if worker_task is not None:
             stop_event.set()
             worker_task.cancel()
@@ -56,6 +60,8 @@ app.include_router(auth_router)
 app.include_router(projects_router)
 app.include_router(ingest_router)
 app.include_router(analytics_router)
+app.include_router(alerts_router)
+app.include_router(ws_router)
 
 
 @app.get("/", tags=["system"])
