@@ -48,3 +48,9 @@ Async Batch Worker (XREADGROUP, 200 rows / 1.5s flush)
 - Redis: Upstash (`rediss://`, with `RUN_EMBEDDED_WORKER=true` on single-instance free hosts)
 - API + Worker: Render (Docker)
 - Frontend: Vercel (static root `frontend/`, no build step)
+
+## Live Deployment
+
+- Frontend Console (Vercel): https://tracepulse-frontend.vercel.app
+- Backend API Docs (Render): https://tracepulse-830u.onrender.com/docs
+- Health Check: https://tracepulse-830u.onrender.com/health
