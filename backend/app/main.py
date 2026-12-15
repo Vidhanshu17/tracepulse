@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.auth import router as auth_router
+from app.api.ingest import router as ingest_router
 from app.api.projects import router as projects_router
 from app.config import settings
 from app.database import check_db_health, engine
@@ -47,10 +48,12 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"],
 )
 
 app.include_router(auth_router)
 app.include_router(projects_router)
+app.include_router(ingest_router)
 
 
 @app.get("/", tags=["system"])

@@ -18,10 +18,15 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:5500,http://127.0.0.1:5500,http://localhost:3000"
 
     STREAM_NAME: str = "tracepulse:ingest"
+    STREAM_MAXLEN: int = 50000
     CONSUMER_GROUP: str = "tracepulse_workers"
     WORKER_BATCH_SIZE: int = 200
     WORKER_FLUSH_INTERVAL_SEC: float = 1.5
     RUN_EMBEDDED_WORKER: bool = False
+
+    RATE_LIMIT_WINDOW_MS: int = 60000
+    API_KEY_CACHE_TTL_SEC: int = 300
+    MAX_INGEST_BODY_BYTES: int = 524288  # 512 KB
 
     @property
     def async_database_url(self) -> str:
