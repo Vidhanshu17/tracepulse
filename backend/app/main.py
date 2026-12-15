@@ -6,6 +6,8 @@ from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.auth import router as auth_router
+from app.api.projects import router as projects_router
 from app.config import settings
 from app.database import check_db_health, engine
 from app.redis_client import check_redis_health, close_redis, init_redis
@@ -46,6 +48,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(auth_router)
+app.include_router(projects_router)
 
 
 @app.get("/", tags=["system"])
