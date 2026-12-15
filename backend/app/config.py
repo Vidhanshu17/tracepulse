@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     CONSUMER_GROUP: str = "tracepulse_workers"
     WORKER_BATCH_SIZE: int = 200
     WORKER_FLUSH_INTERVAL_SEC: float = 1.5
+    WORKER_BLOCK_MS: int = 5000
+    WORKER_CLAIM_IDLE_MS: int = 30000
+    WORKER_CLAIM_INTERVAL_SEC: float = 30.0
     RUN_EMBEDDED_WORKER: bool = False
 
     RATE_LIMIT_WINDOW_MS: int = 60000

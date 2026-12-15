@@ -1,4 +1,6 @@
 from redis.asyncio import Redis
+from redis.exceptions import ResponseError
+
 from app.config import settings
 
 _redis_client: Redis | None = None
@@ -12,7 +14,7 @@ async def init_redis() -> Redis:
             encoding="utf-8",
             decode_responses=True,
             socket_connect_timeout=5,
-            socket_timeout=10,
+            socket_timeout=15,
             health_check_interval=30,
         )
     return _redis_client
@@ -36,10 +38,20 @@ async def check_redis_health() -> dict:
         client = await init_redis()
         pong = await client.ping()
         stream_length = await client.xlen(settings.STREAM_NAME)
+
+        pending_entries = 0
+        try:
+            pending_info = await client.xpending(settings.STREAM_NAME, settings.CONSUMER_GROUP)
+            if isinstance(pending_info, dict):
+                pending_entries = int(pending_info.get("pending", 0))
+        except ResponseError:
+            pending_entries = 0
+
         return {
             "status": "up" if pong else "down",
             "stream": settings.STREAM_NAME,
             "stream_length": stream_length,
+            "pending_entries": pending_entries,
         }
     except Exception as exc:
         return {
