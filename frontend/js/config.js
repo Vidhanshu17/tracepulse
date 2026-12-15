@@ -1,5 +1,4 @@
-// Automatically uses local FastAPI on localhost; update PROD_API_BASE_URL before Vercel deploy in Section 8.
-const PROD_API_BASE_URL = "https://tracepulse-api.onrender.com";
+const PROD_API_BASE_URL = "https://tracepulse-830u.onrender.com";
 
 const isLocalHost =
   window.location.hostname === "localhost" ||
