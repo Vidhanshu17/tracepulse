@@ -52,7 +52,7 @@ jobs:
 
       - name: Install backend dependencies
         working-directory: backend
-        run: uv pip install --system -r pyproject.toml --extra dev
+        run: uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r pyproject.toml --extra dev && echo "$PWD/.venv/bin" >> "$GITHUB_PATH" && echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
 
       - name: Lint with Ruff
         working-directory: backend
