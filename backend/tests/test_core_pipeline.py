@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.database import AsyncSessionLocal
 from app.models.incident import Incident
-from app.services.alerter import compute_hmac_signature
+from app.services.alerter import alert_cooldown_key, compute_hmac_signature
 from app.services.fingerprint import compute_incident_signature, normalize_text
 from app.services.rate_limiter import check_rate_limit
 from app.worker import ensure_consumer_group, flush_batch, reclaim_pending_entries
@@ -352,3 +352,68 @@ def test_hmac_webhook_signature_is_deterministic():
     assert sig1 == sig2
     assert sig1.startswith("sha256=")
     assert len(sig1) == 71
+
+
+@pytest.mark.asyncio
+async def test_alert_rule_test_webhook_delivers_without_cooldown(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    test_project: dict,
+    redis_client,
+    monkeypatch,
+):
+    pid = test_project["id"]
+    create_resp = await client.post(
+        f"/api/v1/projects/{pid}/alerts",
+        headers=auth_headers,
+        json={
+            "name": "High 5xx Spike",
+            "metric": "error_count",
+            "threshold": 5,
+            "window_seconds": 120,
+            "cooldown_seconds": 300,
+            "webhook_url": "https://example.com/webhook",
+        },
+    )
+    assert create_resp.status_code == 201, create_resp.text
+    rule = create_resp.json()
+    rule_id = rule["id"]
+
+    captured: dict = {}
+
+    async def fake_deliver_webhook(url: str, secret: str, payload: dict, event_name: str = "alert.triggered"):
+        captured["url"] = url
+        captured["secret"] = secret
+        captured["payload"] = payload
+        captured["event_name"] = event_name
+        return 200, None, 1
+
+    monkeypatch.setattr("app.api.alerts.deliver_webhook", fake_deliver_webhook)
+
+    test_resp = await client.post(f"/api/v1/alerts/{rule_id}/test", headers=auth_headers)
+    assert test_resp.status_code == 200, test_resp.text
+    data = test_resp.json()
+    assert data["rule_id"] == rule_id
+    assert data["http_status"] == 200
+    assert data["error_message"] is None
+    assert data["attempt_count"] == 1
+
+    assert captured["url"] == "https://example.com/webhook"
+    assert captured["secret"] == rule["webhook_secret"]
+    assert captured["event_name"] == "alert.test"
+    assert captured["payload"]["is_test"] is True
+
+    # Test deliveries must not consume the alert cooldown lock
+    assert await redis_client.get(alert_cooldown_key(rule_id)) is None
+
+    # Test delivery is recorded in the delivery audit log
+    deliveries_resp = await client.get(
+        f"/api/v1/projects/{pid}/alerts/deliveries",
+        headers=auth_headers,
+    )
+    assert deliveries_resp.status_code == 200
+    deliveries = deliveries_resp.json()
+    assert any(d["id"] == data["delivery_id"] and d["payload"].get("is_test") is True for d in deliveries)
+
+    missing_resp = await client.post(f"/api/v1/alerts/{uuid.uuid4()}/test", headers=auth_headers)
+    assert missing_resp.status_code == 404

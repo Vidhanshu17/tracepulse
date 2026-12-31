@@ -79,3 +79,13 @@ class AlertDeliveryResponse(BaseModel):
     error_message: str | None
     attempt_count: int
     delivered_at: datetime
+
+
+class AlertTestResponse(BaseModel):
+    delivery_id: UUID
+    rule_id: UUID
+    rule_name: str
+    http_status: int | None
+    error_message: str | None
+    attempt_count: int
+    delivered_at: datetime

@@ -124,6 +124,7 @@ export const api = {
     request(`/api/v1/projects/${projectId}/alerts`, { method: "POST", body: payload }),
   updateAlert: (ruleId, payload) =>
     request(`/api/v1/alerts/${ruleId}`, { method: "PATCH", body: payload }),
+  testAlert: (ruleId) => request(`/api/v1/alerts/${ruleId}/test`, { method: "POST" }),
   deleteAlert: (ruleId) => request(`/api/v1/alerts/${ruleId}`, { method: "DELETE" }),
   listDeliveries: (projectId) => request(`/api/v1/projects/${projectId}/alerts/deliveries`),
 };

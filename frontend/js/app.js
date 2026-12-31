@@ -625,6 +625,7 @@ async function loadAlertsAndDeliveries() {
             <div class="text-[11px] text-slate-500 mt-0.5">Window: ${r.window_seconds}s · Cooldown: ${r.cooldown_seconds}s · Secret: ${escapeHtml(r.webhook_secret_preview)}</div>
           </div>
           <div class="flex items-center gap-2">
+            <button data-test-rule="${escapeHtml(r.id)}" class="px-2.5 py-1 rounded text-xs border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 cursor-pointer disabled:opacity-50">Test</button>
             <button data-toggle-rule="${escapeHtml(r.id)}" data-active="${r.is_active}" class="px-2.5 py-1 rounded text-xs border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200">${r.is_active ? "Pause" : "Enable"}</button>
             <button data-delete-rule="${escapeHtml(r.id)}" class="px-2.5 py-1 rounded text-xs border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300">Delete</button>
           </div>
@@ -642,7 +643,10 @@ async function loadAlertsAndDeliveries() {
           (d) => `
         <tr class="border-b border-slate-800/80 text-xs">
           <td class="py-2.5 pr-3 font-mono-code text-slate-400 whitespace-nowrap">${escapeHtml(formatDateTime(d.delivered_at))}</td>
-          <td class="py-2.5 px-2 text-slate-200 font-medium">${escapeHtml(d.rule_name)}</td>
+          <td class="py-2.5 px-2 text-slate-200 font-medium">
+            ${escapeHtml(d.rule_name)}
+            ${d.payload && d.payload.is_test ? `<span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono-code bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">TEST</span>` : ""}
+          </td>
           <td class="py-2.5 px-2 font-mono-code text-amber-300">${d.triggered_value}</td>
           <td class="py-2.5 px-2">${d.http_status ? statusBadge(d.http_status) : `<span class="text-rose-400">ERR</span>`}</td>
           <td class="py-2.5 pl-2 text-slate-400 truncate max-w-xs">${escapeHtml(d.error_message || `Delivered (${d.attempt_count} attempt)`)}</td>
@@ -817,19 +821,53 @@ function bindEvents() {
   });
 
   $("alertRulesList").addEventListener("click", async (e) => {
+    const testBtn = e.target.closest("[data-test-rule]");
+    if (testBtn) {
+      testBtn.disabled = true;
+      testBtn.textContent = "Testing...";
+      try {
+        const res = await api.testAlert(testBtn.dataset.testRule);
+        const ok = res.http_status && res.http_status >= 200 && res.http_status < 300;
+        if (ok) {
+          showToast(
+            `Test webhook delivered (HTTP ${res.http_status}, ${res.attempt_count} attempt${res.attempt_count === 1 ? "" : "s"})`,
+            "success"
+          );
+        } else {
+          showToast(
+            `Test webhook failed: ${res.error_message || `HTTP ${res.http_status}`}`,
+            "error"
+          );
+        }
+        await loadAlertsAndDeliveries();
+      } catch (err) {
+        showToast(`Test webhook request failed: ${err.message}`, "error");
+        testBtn.disabled = false;
+        testBtn.textContent = "Test";
+      }
+      return;
+    }
     const toggleBtn = e.target.closest("[data-toggle-rule]");
     if (toggleBtn) {
-      const nextActive = toggleBtn.dataset.active !== "true";
-      await api.updateAlert(toggleBtn.dataset.toggleRule, { is_active: nextActive });
-      showToast(nextActive ? "Alert rule enabled" : "Alert rule paused", "info");
-      await loadAlertsAndDeliveries();
+      try {
+        const nextActive = toggleBtn.dataset.active !== "true";
+        await api.updateAlert(toggleBtn.dataset.toggleRule, { is_active: nextActive });
+        showToast(nextActive ? "Alert rule enabled" : "Alert rule paused", "info");
+        await loadAlertsAndDeliveries();
+      } catch (err) {
+        showToast(`Failed updating alert rule: ${err.message}`, "error");
+      }
       return;
     }
     const delBtn = e.target.closest("[data-delete-rule]");
     if (delBtn) {
-      await api.deleteAlert(delBtn.dataset.deleteRule);
-      showToast("Alert rule deleted", "info");
-      await loadAlertsAndDeliveries();
+      try {
+        await api.deleteAlert(delBtn.dataset.deleteRule);
+        showToast("Alert rule deleted", "info");
+        await loadAlertsAndDeliveries();
+      } catch (err) {
+        showToast(`Failed deleting alert rule: ${err.message}`, "error");
+      }
     }
   });
 
