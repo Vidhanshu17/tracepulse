@@ -34,13 +34,14 @@ async def deliver_webhook(
     url: str,
     secret: str,
     payload: dict,
+    event_name: str = "alert.triggered",
 ) -> tuple[int | None, str | None, int]:
     raw_body = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     signature = compute_hmac_signature(secret, raw_body)
     headers = {
         "Content-Type": "application/json",
         "User-Agent": "TracePulse-Alerts/1.0",
-        "X-TracePulse-Event": "alert.triggered",
+        "X-TracePulse-Event": event_name,
         "X-TracePulse-Timestamp": str(int(time.time())),
         "X-TracePulse-Signature": signature,
     }
